@@ -1,0 +1,11 @@
+node_modules
+.auth
+.git
+playwright-report
+blob-report
+test-results
+allure-results
+allure-report
+output
+npm-debug.log*
+.env*

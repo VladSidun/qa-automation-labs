@@ -1,0 +1,2 @@
+Playwright laboratory 7
+Synthetic text fixture for the public file upload demo.
