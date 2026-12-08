@@ -1,0 +1,200 @@
+name: Lab 9 Tests
+run-name: Lab 9 · ${{ github.ref_name }} · ${{ github.event_name }}
+
+on:
+  pull_request:
+    branches: [main, lab-8]
+  push:
+    branches: [main, lab-9, lab-9-diagnostics, lab-9-unsharded, lab-9-timeout]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Режим прогону'
+        type: choice
+        options: [normal, diagnostic, unsharded, timeout]
+        default: normal
+
+permissions:
+  contents: read
+
+env:
+  LAB9_MODE: ${{ inputs.mode || (github.ref_name == 'lab-9-diagnostics' && 'diagnostic') || (github.ref_name == 'lab-9-unsharded' && 'unsharded') || (github.ref_name == 'lab-9-timeout' && 'timeout') || 'normal' }}
+
+defaults:
+  run:
+    working-directory: qa-automation-lab-9
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: qa-automation-lab-9/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+
+  smoke:
+    needs: quick
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    container: mcr.microsoft.com/playwright:v1.65.1-noble
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npx playwright test --grep @smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-report
+          path: qa-automation-lab-9/playwright-report/
+          retention-days: 7
+
+  regression:
+    needs: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: mcr.microsoft.com/playwright:v1.65.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(((inputs.mode || (github.ref_name == 'lab-9-unsharded' && 'unsharded') || 'normal') == 'unsharded') && '[1]' || '[1,2,3,4]') }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - name: Run regression
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "$LAB9_MODE" = diagnostic ]; then
+            export LAB9_FAIL_INVENTORY=1
+          fi
+          if [ "$LAB9_MODE" = unsharded ]; then
+            npx playwright test --reporter=blob,allure-playwright
+          else
+            npx playwright test --shard="$SHARD/4" --reporter=blob,allure-playwright
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-${{ matrix.shard }}
+          path: qa-automation-lab-9/blob-report/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: allure-${{ matrix.shard }}
+          path: qa-automation-lab-9/allure-results/
+          if-no-files-found: warn
+          retention-days: 7
+
+  report:
+    needs: regression
+    if: ${{ always() && needs.regression.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: qa-automation-lab-9/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-*
+          path: qa-automation-lab-9/all-blob-reports
+          merge-multiple: true
+      - name: Merge Playwright HTML and JSON
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: output/merged-result.json
+        run: |
+          mkdir -p output
+          npx playwright merge-reports --reporter=html,json all-blob-reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: full-report
+          path: qa-automation-lab-9/playwright-report/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regression-summary
+          path: qa-automation-lab-9/output/merged-result.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: allure-*
+          path: qa-automation-lab-9/allure-results
+          merge-multiple: true
+      - name: Restore previous Allure history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=lab-9&status=success&per_page=20" \
+            --jq '[.workflow_runs[] | select(.path == ".github/workflows/tests.yml")][0].id // empty')
+          if [ -n "$previous_run" ]; then
+            history_artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous_run/artifacts" \
+              --jq '[.artifacts[] | select(.name == "allure-history" and (.expired | not))][0].id // empty')
+            if [ -n "$history_artifact" ]; then
+              gh run download "$previous_run" --repo "$GITHUB_REPOSITORY" \
+                --name allure-history --dir allure-results/history
+            fi
+          fi
+      - run: npm run report:allure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: qa-automation-lab-9/allure-report/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: allure-history
+          path: qa-automation-lab-9/allure-report/history/
+          if-no-files-found: error
+          retention-days: 7
+
+  suite-timeout:
+    needs: quick
+    if: ${{ inputs.mode == 'timeout' || (!inputs.mode && github.ref_name == 'lab-9-timeout') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    container: mcr.microsoft.com/playwright:v1.65.1-noble
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npm run test:timeout
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: timeout-report
+          path: qa-automation-lab-9/output/timeout/html/
+          if-no-files-found: error
+          retention-days: 7
+
+  job-timeout:
+    needs: quick
+    if: ${{ inputs.mode == 'timeout' || (!inputs.mode && github.ref_name == 'lab-9-timeout') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Wait longer than the job budget
+        run: sleep 120
+        working-directory: .

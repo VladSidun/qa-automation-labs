@@ -1,0 +1,8 @@
+.auth/
+playwright-report/
+test-results/
+output/
+
+blob-report/
+allure-results/
+allure-report/
