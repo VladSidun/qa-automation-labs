@@ -12,8 +12,9 @@
     "format:check": "prettier --check .",
     "docker:test": "node scripts/docker-test.mjs",
     "test:timeout": "playwright test --config=playwright.timeout.config.ts",
-    "report:allure": "allure generate allure-results --clean -o allure-report",
-    "allure:open": "allure open allure-report"
+    "report:allure": "node scripts/allure.mjs generate allure-results --clean -o allure-report",
+    "allure:open": "node scripts/allure.mjs open allure-report",
+    "allure:demo": "npm run report:allure && npm run allure:open"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

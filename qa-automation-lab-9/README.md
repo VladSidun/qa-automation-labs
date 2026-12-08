@@ -6,7 +6,7 @@
 
 ## Локальний запуск і Docker
 
-Потрібні Node.js 24 або 26, npm і Docker. Allure 2 потребує Java.
+Потрібні Node.js 24 або 26, npm і Docker. Для Allure 2 у CI використано Java 17. Якщо Java старіша, задай JAVA_HOME на встановлену JDK 17 або новішу.
 Команди виконуй у `qa-automation-lab-9`.
 
 ```powershell
@@ -68,7 +68,7 @@ JSON. `allure-report` показує іменовані кроки й вклад
 
 ```powershell
 npm run test:timeout
-gh run list --workflow tests.yml --limit 8
+gh run list --limit 8
 ```
 
 `test:timeout` завершується кодом 1 і залишає звіт в `output/timeout/html/`.
