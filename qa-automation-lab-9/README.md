@@ -26,8 +26,8 @@ npm run allure:open
 `allure-results/` або використовуй окремий каталог результатів.
 
 ```powershell
-npm run docker:test -- --grep @smoke
-npm test -- --grep-invert @smoke
+npm run docker:test -- --grep "@smoke"
+npm test -- --grep-invert "@smoke"
 npm test -- --grep "варіант 12"
 ```
 
