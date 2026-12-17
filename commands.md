@@ -53,3 +53,16 @@
 - `npm run test:newman` - колекція з 8 запитів; сервер має працювати.
 - `npm run lint` - аналіз коду.
 - `npm run typecheck` - перевірка типів.
+
+## Лабораторна 10
+
+`qa-automation-lab-10`. Локальний запуск Playwright потребує Chromium. Для візуального порівняння запускай Docker Desktop.
+
+- `npm ci` - встановити залежності за package-lock.json.
+- `npm run test:oracle` - порівняти результати трьох запитів ШІ на помилковій знижці.
+- `npm run test:mutations` - перевірити п’ять мутацій знижки та три мутації доставки.
+- `npm run test:stable` - запустити unit-тести й п’ять повторів API та UI сценаріїв на чотирьох воркерах.
+- `docker build -t shop-tests-lab10 .` - зібрати образ із зафіксованою версією Playwright.
+- `npm run docker:test -- -c playwright.visual.config.ts` - перевірити каталог і сторінку розрахунку за еталонами.
+- `npm run report` - відкрити HTML-звіт останнього локального прогону.
+- `gh run list --branch lab-10 --limit 6` - знайти прогони конвеєра лабораторної на GitHub.

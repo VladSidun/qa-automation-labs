@@ -1,0 +1,15 @@
+import { type Locator } from '@playwright/test';
+
+export class Header {
+  readonly cartBadge: Locator;
+  private readonly cartLink: Locator;
+
+  constructor(root: Locator) {
+    this.cartBadge = root.getByTestId('shopping-cart-badge');
+    this.cartLink = root.getByTestId('shopping-cart-link');
+  }
+
+  async openCart() {
+    await this.cartLink.click();
+  }
+}

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Розрахунок замовлення</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font:
+          17px/1.5 system-ui,
+          sans-serif;
+        color: #112525;
+        background: #f2f7f5;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 900px;
+        margin: 72px auto;
+        padding: 0 24px;
+      }
+      h1 {
+        margin: 0 0 28px;
+        font-size: clamp(30px, 5vw, 52px);
+        line-height: 1.1;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+      form,
+      section {
+        background: white;
+        border: 1px solid #c8ded6;
+        padding: 28px;
+        border-radius: 18px;
+      }
+      label {
+        display: block;
+        margin-bottom: 17px;
+        font-weight: 600;
+      }
+      label input:not([type='checkbox']),
+      select {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 5px;
+        font: inherit;
+        padding: 7px 10px;
+        border: 1px solid #71938b;
+        border-radius: 6px;
+      }
+      button {
+        border: 0;
+        border-radius: 8px;
+        background: #005647;
+        color: white;
+        font: inherit;
+        font-weight: 700;
+        padding: 10px 17px;
+        cursor: pointer;
+      }
+      h2 {
+        margin: 0;
+        font-size: 23px;
+      }
+      dl > div {
+        display: flex;
+        justify-content: space-between;
+        padding: 11px 0;
+        border-bottom: 1px solid #d8e7e2;
+      }
+      dd {
+        margin: 0;
+        font-weight: 700;
+      }
+      time {
+        font-size: 13px;
+        color: #375c53;
+        display: inline-block;
+        min-width: 170px;
+      }
+      [role='alert'] {
+        color: #94262b;
+      }
+      @media (max-width: 670px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        main {
+          margin-top: 28px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Розрахунок замовлення</h1>
+      <div class="layout">
+        <form novalidate>
+          <label
+            >Сума товарів, грн
+            <input name="subtotal" type="number" value="2000" step="0.01"
+          /></label>
+          <label
+            >Регіон
+            <select name="region">
+              <option value="UA">Україна</option>
+              <option value="EU">ЄС</option>
+            </select></label
+          >
+          <label
+            >Рівень
+            <select name="tier">
+              <option value="basic">Базовий</option>
+              <option value="silver">Срібний</option>
+              <option value="gold">Золотий</option>
+            </select></label
+          >
+          <label
+            ><input name="expedited" type="checkbox" /> Прискорена
+            доставка</label
+          >
+          <button>Розрахувати</button>
+          <p role="alert" hidden>Перевірте суму товарів.</p>
+        </form>
+        <section aria-live="polite">
+          <h2>Результат</h2>
+          <dl>
+            <div>
+              <dt>Доставка</dt>
+              <dd data-testid="shipping">—</dd>
+            </div>
+            <div>
+              <dt>Знижка</dt>
+              <dd data-testid="discount">—</dd>
+            </div>
+            <div>
+              <dt>До сплати</dt>
+              <dd data-testid="total">—</dd>
+            </div>
+          </dl>
+          <time data-testid="generated-at"></time>
+        </section>
+      </div>
+    </main>
+    <script type="module">
+      const form = document.querySelector('form');
+      const alert = form.querySelector('[role="alert"]');
+      const timestamp = document.querySelector('time');
+      const values = {
+        shippingCents: document.querySelector('[data-testid="shipping"]'),
+        discountCents: document.querySelector('[data-testid="discount"]'),
+        totalCents: document.querySelector('[data-testid="total"]'),
+      };
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const fields = new FormData(form);
+        const subtotal = fields.get('subtotal');
+        const response = await fetch('/api/quotes', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            subtotalCents:
+              subtotal === '' ? null : Math.round(Number(subtotal) * 100),
+            region: fields.get('region'),
+            tier: fields.get('tier'),
+            expedited: fields.has('expedited'),
+          }),
+        });
+        alert.hidden = response.ok;
+        if (!response.ok) {
+          for (const element of Object.values(values))
+            element.textContent = '—';
+          timestamp.textContent = '';
+          return;
+        }
+        const quote = await response.json();
+        for (const [key, element] of Object.entries(values)) {
+          element.textContent = (quote[key] / 100).toFixed(2) + ' грн';
+        }
+        timestamp.textContent = quote.generatedAt;
+      });
+    </script>
+  </body>
+</html>
